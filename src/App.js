@@ -28,8 +28,7 @@ function App() {
 
   // keep pending in sync when selects change
   useEffect(
-    () =>
-      setPendingFilters({ category, duration, region, order, published }),
+    () => setPendingFilters({ category, duration, region, order, published }),
     [category, duration, region, order, published]
   );
 
@@ -41,17 +40,18 @@ function App() {
   }, [pendingFilters]);
 
   useEffect(() => {
-    // 🔥 Connect to Azure backend instead of localhost
     const s = io(
       "https://yt-realtime-backend-hgdncxahemg3b6eh.centralindia-01.azurewebsites.net",
-      { transports: ["websocket", "polling"] }
+      {
+        transports: ["websocket", "polling"],
+        reconnection: true,
+      }
     );
     setSocket(s);
 
     s.on("connect", () => {
       console.log("✅ Connected to backend", s.id);
       setLoadingInitial(true);
-      // request initial data using current pending filters
       const f = filtersRef.current;
       s.emit("setFilters", f);
     });
@@ -71,10 +71,15 @@ function App() {
         return;
       }
       const { videos: list = [], nextPageToken: token = null } = payload || {};
-      console.log("🔁 Received update (replace):", list.length, "next:", token);
+      console.log(
+        "🔁 Received update (replace):",
+        (list && list.length) || 0,
+        "next:",
+        token
+      );
       setApiError(null);
-      setVideos(list);
-      setNextPageToken(token);
+      setVideos(list || []);
+      setNextPageToken(token || null);
       setLoadingInitial(false);
       setLoadingMore(false);
     });
@@ -87,10 +92,15 @@ function App() {
         return;
       }
       const { videos: list = [], nextPageToken: token = null } = payload || {};
-      console.log("➕ Received updateMore (append):", list.length, "next:", token);
+      console.log(
+        "➕ Received updateMore (append):",
+        (list && list.length) || 0,
+        "next:",
+        token
+      );
       setApiError(null);
       setVideos((prev) => [...prev, ...(list || [])]);
-      setNextPageToken(token);
+      setNextPageToken(token || null);
       setLoadingMore(false);
     });
 
@@ -98,9 +108,10 @@ function App() {
       s.disconnect();
       setSocket(null);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Apply filters (user clicks button)
+  // Apply filters
   const applyFilters = () => {
     if (!socket) return;
     setLoadingInitial(true);
@@ -125,7 +136,8 @@ function App() {
   };
 
   const handleLoadMore = () => {
-    if (!socket || !nextPageToken) return;
+    if (!socket) return;
+    if (!nextPageToken) return;
     setLoadingMore(true);
     setApiError(null);
     console.log("⬆️ Emitting loadMore with token:", nextPageToken);
@@ -150,7 +162,6 @@ function App() {
         </div>
       )}
 
-      {/* ==== Filters ==== */}
       <div
         style={{
           marginBottom: 16,
@@ -261,7 +272,6 @@ function App() {
         </button>
       </div>
 
-      {/* ==== Results ==== */}
       {loadingInitial ? (
         <p>⏳ Loading...</p>
       ) : videos.length === 0 ? (
@@ -278,11 +288,7 @@ function App() {
             {videos.map((v) => (
               <div
                 key={v.videoId}
-                style={{
-                  border: "1px solid #ddd",
-                  padding: 10,
-                  borderRadius: 8,
-                }}
+                style={{ border: "1px solid #ddd", padding: 10, borderRadius: 8 }}
               >
                 <a href={v.url} target="_blank" rel="noreferrer">
                   <img
