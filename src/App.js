@@ -10,14 +10,12 @@ function App() {
   const [loadingInitial, setLoadingInitial] = useState(true);
   const [apiError, setApiError] = useState(null);
 
-  // active filters (applied)
+  // filters
   const [category, setCategory] = useState("");
   const [duration, setDuration] = useState("any");
   const [region, setRegion] = useState("IN");
   const [order, setOrder] = useState("relevance");
   const [published, setPublished] = useState("any");
-
-  // pending filters (user can change and then click Apply)
   const [pendingFilters, setPendingFilters] = useState({
     category,
     duration,
@@ -26,15 +24,14 @@ function App() {
     published,
   });
 
-  // keep pending in sync when selects change
   useEffect(
-    () => setPendingFilters({ category, duration, region, order, published }),
+    () =>
+      setPendingFilters({ category, duration, region, order, published }),
     [category, duration, region, order, published]
   );
 
   // socket setup
   const filtersRef = useRef(pendingFilters);
-
   useEffect(() => {
     filtersRef.current = pendingFilters;
   }, [pendingFilters]);
@@ -52,8 +49,7 @@ function App() {
     s.on("connect", () => {
       console.log("✅ Connected to backend", s.id);
       setLoadingInitial(true);
-      const f = filtersRef.current;
-      s.emit("setFilters", f);
+      s.emit("setFilters", filtersRef.current);
     });
 
     s.on("disconnect", (reason) => {
@@ -62,7 +58,6 @@ function App() {
 
     s.on("update", (payload) => {
       if (payload?.error) {
-        console.warn("Server error:", payload.error);
         setApiError(payload.error);
         setVideos([]);
         setNextPageToken(null);
@@ -71,36 +66,23 @@ function App() {
         return;
       }
       const { videos: list = [], nextPageToken: token = null } = payload || {};
-      console.log(
-        "🔁 Received update (replace):",
-        (list && list.length) || 0,
-        "next:",
-        token
-      );
       setApiError(null);
-      setVideos(list || []);
-      setNextPageToken(token || null);
+      setVideos(list);
+      setNextPageToken(token);
       setLoadingInitial(false);
       setLoadingMore(false);
     });
 
     s.on("updateMore", (payload) => {
       if (payload?.error) {
-        console.warn("Server error (loadMore):", payload.error);
         setApiError(payload.error);
         setLoadingMore(false);
         return;
       }
       const { videos: list = [], nextPageToken: token = null } = payload || {};
-      console.log(
-        "➕ Received updateMore (append):",
-        (list && list.length) || 0,
-        "next:",
-        token
-      );
       setApiError(null);
-      setVideos((prev) => [...prev, ...(list || [])]);
-      setNextPageToken(token || null);
+      setVideos((prev) => [...prev, ...list]);
+      setNextPageToken(token);
       setLoadingMore(false);
     });
 
@@ -108,16 +90,15 @@ function App() {
       s.disconnect();
       setSocket(null);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Apply filters
   const applyFilters = () => {
     if (!socket) return;
     setLoadingInitial(true);
     setVideos([]);
     setNextPageToken(null);
     setApiError(null);
+
     const f = {
       category: pendingFilters.category,
       duration: pendingFilters.duration,
@@ -126,18 +107,19 @@ function App() {
       published: pendingFilters.published,
       maxResults: 8,
     };
+
     setCategory(f.category);
     setDuration(f.duration);
     setRegion(f.region);
     setOrder(f.order);
     setPublished(f.published);
+
     socket.emit("setFilters", f);
     console.log("🟢 Applied filters:", f);
   };
 
   const handleLoadMore = () => {
-    if (!socket) return;
-    if (!nextPageToken) return;
+    if (!socket || !nextPageToken) return;
     setLoadingMore(true);
     setApiError(null);
     console.log("⬆️ Emitting loadMore with token:", nextPageToken);
@@ -162,13 +144,9 @@ function App() {
         </div>
       )}
 
+      {/* Filters */}
       <div
-        style={{
-          marginBottom: 16,
-          display: "flex",
-          gap: 12,
-          flexWrap: "wrap",
-        }}
+        style={{ marginBottom: 16, display: "flex", gap: 12, flexWrap: "wrap" }}
       >
         <label>
           Category:
@@ -177,22 +155,13 @@ function App() {
             onChange={(e) =>
               setPendingFilters((p) => ({ ...p, category: e.target.value }))
             }
-            style={{ marginLeft: 8 }}
           >
             <option value="">All</option>
             <option value="1">Film & Animation</option>
             <option value="2">Autos & Vehicles</option>
             <option value="10">Music</option>
-            <option value="15">Pets & Animals</option>
-            <option value="17">Sports</option>
             <option value="20">Gaming</option>
-            <option value="22">People & Blogs</option>
-            <option value="23">Comedy</option>
             <option value="24">Entertainment</option>
-            <option value="25">News & Politics</option>
-            <option value="26">How-to & Style</option>
-            <option value="28">Science & Technology</option>
-            <option value="29">Nonprofits & Activism</option>
           </select>
         </label>
 
@@ -203,7 +172,6 @@ function App() {
             onChange={(e) =>
               setPendingFilters((p) => ({ ...p, duration: e.target.value }))
             }
-            style={{ marginLeft: 8 }}
           >
             <option value="any">Any</option>
             <option value="short">Short (&lt;4m)</option>
@@ -219,13 +187,11 @@ function App() {
             onChange={(e) =>
               setPendingFilters((p) => ({ ...p, region: e.target.value }))
             }
-            style={{ marginLeft: 8 }}
           >
             <option value="IN">India</option>
             <option value="US">USA</option>
             <option value="GB">UK</option>
             <option value="JP">Japan</option>
-            <option value="BR">Brazil</option>
             <option value="DE">Germany</option>
           </select>
         </label>
@@ -237,41 +203,17 @@ function App() {
             onChange={(e) =>
               setPendingFilters((p) => ({ ...p, order: e.target.value }))
             }
-            style={{ marginLeft: 8 }}
           >
             <option value="relevance">Relevance</option>
             <option value="date">Upload Date</option>
             <option value="viewCount">View Count</option>
-            <option value="rating">Rating</option>
           </select>
         </label>
 
-        <label>
-          Published:
-          <select
-            value={pendingFilters.published}
-            onChange={(e) =>
-              setPendingFilters((p) => ({ ...p, published: e.target.value }))
-            }
-            style={{ marginLeft: 8 }}
-          >
-            <option value="any">Anytime</option>
-            <option value="hour">Last Hour</option>
-            <option value="24h">Last 24h</option>
-            <option value="today">Today</option>
-            <option value="this_week">This Week</option>
-            <option value="this_month">This Month</option>
-          </select>
-        </label>
-
-        <button
-          onClick={applyFilters}
-          style={{ marginLeft: 8, padding: "6px 10px" }}
-        >
-          Apply filters
-        </button>
+        <button onClick={applyFilters}>Apply filters</button>
       </div>
 
+      {/* Videos */}
       {loadingInitial ? (
         <p>⏳ Loading...</p>
       ) : videos.length === 0 ? (
@@ -297,7 +239,7 @@ function App() {
                     style={{ width: "100%", borderRadius: 6 }}
                   />
                 </a>
-                <h3 style={{ fontSize: 15, margin: "8px 0" }}>{v.title}</h3>
+                <h3 style={{ fontSize: 15 }}>{v.title}</h3>
                 <div style={{ fontSize: 13, color: "#555" }}>
                   <div>👤 {v.channel}</div>
                   <div>👁 {Number(v.views).toLocaleString()} views</div>
@@ -313,12 +255,6 @@ function App() {
             <button
               onClick={handleLoadMore}
               disabled={!nextPageToken || loadingMore}
-              style={{
-                padding: "8px 16px",
-                cursor:
-                  !nextPageToken || loadingMore ? "not-allowed" : "pointer",
-                opacity: !nextPageToken || loadingMore ? 0.6 : 1,
-              }}
             >
               {loadingMore
                 ? "Loading..."
